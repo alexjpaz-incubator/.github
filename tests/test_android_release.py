@@ -74,7 +74,7 @@ def test_serves_the_apk_with_a_version_that_counts_its_commits_from_the_base(fak
     assert ar.main(ENV, fake.root) == 0
     out = fake.root / "public/android"
     assert (out / "my-app.apk").read_bytes() == b"apk"
-    assert json.loads((out / "version.json").read_text()) == {"version": 102}
+    assert json.loads((out / "version.json").read_text()) == {"version": 102, "file": "my-app.apk"}
     assert fake.gradle_env["MY_APP_VERSION"] == "102"
 
 
@@ -86,6 +86,13 @@ def test_never_replaces_the_key_when_it_cannot_tell(fake, answer):
     fake.answer = answer
     assert ar.main(ENV, fake.root) == 1
     assert fake.keys_made == 0
+
+
+def test_tells_the_app_where_its_releases_are(fake):
+    assert ar.main({**ENV, "GITHUB_REPOSITORY": "owner/my-app"}, fake.root) == 0
+    assert fake.gradle_env["ANDROID_UPDATES"] == "https://github.com/owner/my-app/releases"
+    assert ar.main(ENV, fake.root) == 0
+    assert "ANDROID_UPDATES" not in fake.gradle_env
 
 
 def test_stops_without_credentials(fake):

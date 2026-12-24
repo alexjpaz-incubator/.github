@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updater_channel">Updates</string>
+    <string name="updater_title">Update %1$s</string>
+    <string name="updater_text">A new version is ready. Tap to install it.</string>
+    <string name="updater_ask_title">Keep %1$s up to date?</string>
+    <string name="updater_ask_text">Turn on “Allow from this source” on the next screen, once. New versions then install by themselves while you aren\'t using the app.</string>
+    <string name="updater_ask_text_old">Turn on “Allow from this source” on the next screen, once. A notification then tells you when there is a new version to install.</string>
+    <string name="updater_yes">Turn on</string>
+    <string name="updater_no">Not now</string>
+</resources>

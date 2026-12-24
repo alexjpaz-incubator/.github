@@ -33,6 +33,12 @@ jobs:
       - uses: actions/setup-java@v5
         if: steps.has.outputs.android
         with: { distribution: temurin, java-version: 21, cache: gradle }
+      - uses: actions/checkout@v6
+        if: steps.has.outputs.android
+        with: { repository: alexjpaz-incubator/.github, path: .shared }
+      - name: Check that the app updates itself
+        if: steps.has.outputs.android
+        run: .shared/bin/check_android.py
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
         if: steps.has.outputs.android
         working-directory: android
@@ -75,6 +81,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - uses: actions/upload-artifact@v7
+        if: steps.secrets.outputs.found == 'true' && hashFiles('android/release.json') != ''
+        with: { name: android, path: public/android, if-no-files-found: error } # for android-publish.yml
       - name: Deploy
         if: steps.secrets.outputs.found == 'true'
         run: .shared/bin/deploy_app.py

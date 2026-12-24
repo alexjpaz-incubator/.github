@@ -1,0 +1,56 @@
+# Tries the Android updater for real, on emulators.
+name: updater
+
+on:
+  pull_request:
+    paths: [android/**, bin/try_updater.sh, .github/workflows/updater.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 29, image: default }
+          - { api: 31, image: default } # the first that updates without a tap
+          - { api: 36, image: google_apis }
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64
+      ANDROID_AVD_HOME: /home/runner/avd # or avdmanager and the emulator look in different folders
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Start the emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd -n test -k "$IMAGE"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator=$!
+          for _ in $(seq 150); do
+            kill -0 "$emulator" || exit 1
+            if [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; then
+              "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The emulator didn't start in 5 minutes"
+          exit 1
+      - run: bin/try_updater.sh
+      - run: ./gradlew --no-daemon lintDebug
+        working-directory: android
+        if: matrix.api == 36
+      - run: cat "$RUNNER_TEMP/emulator.log"
+        if: failure()
