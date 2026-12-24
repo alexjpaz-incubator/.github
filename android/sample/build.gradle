@@ -1,0 +1,32 @@
+// A tiny app for bin/try_updater.sh, which updates it on an emulator.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'com.agentjpaz.sample'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'com.agentjpaz.sample'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = (System.getenv('SAMPLE_VERSION') ?: '1').toInteger()
+        versionName = "$versionCode"
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':updater')
+}

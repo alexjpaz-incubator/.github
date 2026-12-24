@@ -1,0 +1,26 @@
+plugins {
+    id 'com.android.library'
+}
+
+// Where the releases are, such as https://github.com/<owner>/<repo>/releases. bin/android_release.py sets it.
+// Without it, as in a build on a laptop or a pull request, the app never looks for updates.
+def updates = System.getenv('ANDROID_UPDATES') ?: ''
+
+android {
+    namespace = 'com.agentjpaz.updater'
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 29
+        buildConfigField 'String', 'UPDATES', "\"$updates\""
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,35 @@
+# Puts the Android app that app.yml just built and deployed in a GitHub release, where installed apps find it.
+# On its own, so that only this job can write to the repo, and it runs none of the app's code.
+name: android-publish
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: android, path: android }
+      - name: Make the release, if this version has none
+        working-directory: android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(jq -er '.version | numbers' version.json)
+          file=$(jq -er .file version.json)
+          if gh release view "android-$version" > /dev/null 2>&1; then
+            echo "Version $version is already out"
+            exit 0
+          fi
+          # A run that finishes late must not hide a newer version.
+          newest=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(startswith("android-")) | ltrimstr("android-") | tonumber] | max // 0')
+          latest=true
+          if [ "$newest" -gt "$version" ]; then latest=false; fi
+          gh release create "android-$version" "$file" version.json --latest="$latest" --target "$GITHUB_SHA" \
+            --title "Android $version" --notes "Installed apps update to this by themselves."

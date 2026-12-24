@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Build and sign the Android app in android/, into public/android/, so the deploy after it serves it.
 
+android-publish.yml then puts the same files in a GitHub release, where installed apps look for updates
+(android/updater), because they can't sign in to the web app.
+
 android/release.json describes the app:
   name          of the APK, and of the signing key and its alias
   module        the folder in android/
@@ -12,7 +15,8 @@ Android only installs an update signed with the same key, so an app has one key,
 private R2 bucket. The first build of a new app makes it, and it is never made again while it exists.
 
 Run it in the app's folder. Needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, a JDK, the Android SDK and
-the full git history. Only the standard library.
+the full git history. In GitHub Actions, GITHUB_REPOSITORY tells the app where its releases are. Only the
+standard library.
 """
 
 import base64
@@ -124,6 +128,12 @@ def version(app, root):
     return app.version_base + int(git("rev-list", "--count", "HEAD", "--", *app.paths))
 
 
+def updates(env):
+    """Where the app looks for new versions, for android/updater/build.gradle."""
+    repository = env.get("GITHUB_REPOSITORY")
+    return {"ANDROID_UPDATES": f"https://github.com/{repository}/releases"} if repository else {}
+
+
 def build(app, env, root):
     site = root / "public"
     if not site.is_dir():
@@ -135,7 +145,7 @@ def build(app, env, root):
         keystore.write_bytes(base64.b64decode(key["keystore"]))
         code = subprocess.run(
             ["./gradlew", "--no-daemon", f":{app.module}:assembleRelease"], cwd=root / "android", check=False,
-            env={**without_credentials(env), f"{app.variable}_KEYSTORE": str(keystore),
+            env={**without_credentials(env), **updates(env), f"{app.variable}_KEYSTORE": str(keystore),
                  f"{app.variable}_KEYSTORE_PASSWORD": key["password"], f"{app.variable}_VERSION": str(number)}).returncode
     if code:
         raise ReleaseError(f"The {app.name} Android build failed")
@@ -145,7 +155,7 @@ def build(app, env, root):
     out = site / "android"
     out.mkdir(exist_ok=True)
     shutil.copyfile(apk, out / f"{app.name}.apk")
-    (out / "version.json").write_text(json.dumps({"version": number}) + "\n")
+    (out / "version.json").write_text(json.dumps({"version": number, "file": f"{app.name}.apk"}) + "\n")
     print(f"{app.name}: built version {number}, {apk.stat().st_size // 1024} KB")
 
 
