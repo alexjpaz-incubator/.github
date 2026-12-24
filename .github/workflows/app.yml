@@ -1,0 +1,83 @@
+# What every app's repo runs (its .github/workflows/app.yml calls this one): test a pull request,
+# and deploy `main`. Only the steps that need the Cloudflare token get it, and only on `main`.
+name: app
+
+on:
+  workflow_call:
+    secrets:
+      CLOUDFLARE_API_TOKEN: { required: false }
+      CLOUDFLARE_ACCOUNT_ID: { required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - id: has
+        run: '[ -f android/release.json ] && echo android=true >> "$GITHUB_OUTPUT" || echo "No Android app"'
+      - uses: actions/setup-java@v5
+        if: steps.has.outputs.android
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+        if: steps.has.outputs.android
+        working-directory: android
+
+  deploy:
+    needs: [check, android]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Look for the Cloudflare secrets
+        id: secrets
+        env:
+          FOUND: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          echo "found=$FOUND" >> "$GITHUB_OUTPUT"
+          if [ "$FOUND" != true ]; then
+            echo "::warning::Not deployed: this repo can't see the organization's Cloudflare secrets. On GitHub Free, only public repos can."
+          fi
+      - uses: actions/checkout@v6
+        if: steps.secrets.outputs.found == 'true'
+        with: { fetch-depth: 0 } # the Android version counts commits
+      - uses: actions/checkout@v6
+        if: steps.secrets.outputs.found == 'true'
+        with: { repository: alexjpaz-incubator/.github, path: .shared }
+      - uses: actions/setup-node@v6
+        if: steps.secrets.outputs.found == 'true'
+        with: { node-version: 22 }
+      - run: npm ci
+        if: steps.secrets.outputs.found == 'true'
+      - uses: actions/setup-java@v5
+        if: steps.secrets.outputs.found == 'true' && hashFiles('android/release.json') != ''
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - name: Build the Android app
+        if: steps.secrets.outputs.found == 'true' && hashFiles('android/release.json') != ''
+        run: .shared/bin/android_release.py
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy
+        if: steps.secrets.outputs.found == 'true'
+        run: .shared/bin/deploy_app.py
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
