@@ -60,5 +60,11 @@ if [ "$sdk" -ge 31 ]; then
   echo "== The new version goes on looking"
   looks_again() { adb shell dumpsys jobscheduler "$app" | grep -q "$job"; }
   wait_for looks_again || fail "the new version has no job"
+  echo "== On request, it installs while the app is open"
+  sleep 35 # Android wants a tap for a second silent update within half a minute
+  fresh
+  adb shell appops set "$app" REQUEST_INSTALL_PACKAGES allow
+  adb shell am start -W -n "$app/.MainActivity" --ez now true > /dev/null
+  wait_for is_version 2 || fail "not updated on request"
 fi
 echo "Passed on Android API $sdk"

@@ -56,6 +56,9 @@ in the APK. The first install is still by hand, from the web app.
 The app asks once to be allowed to install apps (**Allow from this source**). From Android 12 updates then
 install without a tap. On Android 10 and 11, or without that permission, a notification asks for a tap.
 
+For a button in the app, `UpdateNow.check(context, state -> …)` looks right away and installs over the open app; it
+answers `NEWEST`, `INSTALLING`, `FAILED`, or `OFF` in a build that has no releases to look at.
+
 After changing `android/updater`, copy it to each app; until then their checks show a warning. `bin/try_updater.sh` updates a
 tiny app (`android/sample`) on a running emulator, and `updater.yml` runs it on the oldest and newest Android here.
 
