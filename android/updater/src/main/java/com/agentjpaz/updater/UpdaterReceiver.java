@@ -14,6 +14,7 @@ import android.util.Log;
 public final class UpdaterReceiver extends BroadcastReceiver {
     static final String RESULT = "com.agentjpaz.updater.RESULT";
     static final String VERSION = "version";
+    static final String ASKED = "asked";
     private static final String CHANNEL = "updater";
 
     @Override
@@ -41,6 +42,15 @@ public final class UpdaterReceiver extends BroadcastReceiver {
         Intent confirm = result.getParcelableExtra(Intent.EXTRA_INTENT);
         if (confirm == null) {
             return;
+        }
+        Log.i(Updates.TAG, "Android asks for a tap");
+        if (result.getBooleanExtra(ASKED, false) && UpdaterStart.inUse()) {
+            try { // the person pressed "Update now" and is looking at the app: ask right there
+                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (RuntimeException e) {
+                Log.w(Updates.TAG, "Asking in a notification instead", e);
+            }
         }
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, context.getString(R.string.updater_channel), NotificationManager.IMPORTANCE_DEFAULT));

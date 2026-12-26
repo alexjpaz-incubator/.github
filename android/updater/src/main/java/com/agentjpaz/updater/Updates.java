@@ -109,7 +109,7 @@ final class Updates {
                 return; // opened meanwhile
             }
             Log.i(TAG, "Installing version " + version);
-            session.commit(result(context, version));
+            session.commit(result(context, version, asked));
             committed = true;
         } finally {
             if (!committed) {
@@ -129,9 +129,10 @@ final class Updates {
         }
     }
 
-    private static IntentSender result(Context context, int version) {
+    private static IntentSender result(Context context, int version, boolean asked) {
         Intent intent = new Intent(context, UpdaterReceiver.class)
-                .setAction(UpdaterReceiver.RESULT).putExtra(UpdaterReceiver.VERSION, version);
+                .setAction(UpdaterReceiver.RESULT).putExtra(UpdaterReceiver.VERSION, version)
+                .putExtra(UpdaterReceiver.ASKED, asked);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             flags |= PendingIntent.FLAG_MUTABLE; // Android adds the result to it
