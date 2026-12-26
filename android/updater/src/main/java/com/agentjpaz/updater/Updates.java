@@ -50,7 +50,25 @@ final class Updates {
         if (version <= installed(context) || triedLately(context, version)) {
             return;
         }
-        install(context, BuildConfig.UPDATES + "/download/android-" + version + "/" + latest.getString("file"), version);
+        install(context, url(latest), version, false);
+    }
+
+    /** The person asked for it, so it goes ahead while the app is open, and tries a version again. */
+    static synchronized int now(Context context) throws IOException, JSONException {
+        if (BuildConfig.UPDATES.isEmpty()) {
+            return UpdateNow.OFF;
+        }
+        JSONObject latest = new JSONObject(text(BuildConfig.UPDATES + "/latest/download/version.json"));
+        int version = latest.getInt("version");
+        if (version <= installed(context)) {
+            return UpdateNow.NEWEST;
+        }
+        install(context, url(latest), version, true);
+        return UpdateNow.INSTALLING;
+    }
+
+    private static String url(JSONObject latest) throws JSONException {
+        return BuildConfig.UPDATES + "/download/android-" + latest.getInt("version") + "/" + latest.getString("file");
     }
 
     private static long installed(Context context) {
@@ -72,7 +90,7 @@ final class Updates {
         prefs(context).edit().putInt("tried", version).putLong("tried_at", System.currentTimeMillis()).apply();
     }
 
-    private static void install(Context context, String url, int version) throws IOException {
+    private static void install(Context context, String url, int version, boolean asked) throws IOException {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo old : installer.getMySessions()) {
             installer.abandonSession(old.getSessionId());
@@ -87,7 +105,7 @@ final class Updates {
         boolean committed = false;
         try (PackageInstaller.Session session = installer.openSession(id)) {
             download(url, session);
-            if (UpdaterStart.inUse()) {
+            if (!asked && UpdaterStart.inUse()) {
                 return; // opened meanwhile
             }
             Log.i(TAG, "Installing version " + version);
